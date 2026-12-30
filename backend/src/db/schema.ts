@@ -9,11 +9,6 @@ import {
   type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 
-// Convenções (ver agents.md):
-// - Dinheiro: INTEGER em centavos (nunca float).
-// - Datas: TEXT ISO-8601 — 'YYYY-MM-DD' (compras/vencimentos) e 'YYYY-MM' (competência de fatura).
-// - IDs: TEXT gerados com crypto.randomUUID().
-
 const id = () =>
   text('id')
     .primaryKey()
@@ -60,6 +55,17 @@ export type UserRole = (typeof USER_ROLES)[number];
 export type ResetRequestStatus = (typeof RESET_REQUEST_STATUSES)[number];
 
 // ---------------------------------------------------------------------------
+// settings (chave/valor — nome do app, logomarca, favicon)
+// ---------------------------------------------------------------------------
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at')
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+});
+
+// ---------------------------------------------------------------------------
 // users
 // ---------------------------------------------------------------------------
 export const users = sqliteTable(
@@ -103,7 +109,7 @@ export const sessions = sqliteTable(
 );
 
 // ---------------------------------------------------------------------------
-// access_codes (código temporário de acesso — uso único)
+// access_codes
 // ---------------------------------------------------------------------------
 export const accessCodes = sqliteTable(
   'access_codes',
@@ -128,7 +134,7 @@ export const accessCodes = sqliteTable(
 );
 
 // ---------------------------------------------------------------------------
-// password_reset_requests (pedidos de "esqueci minha senha")
+// password_reset_requests
 // ---------------------------------------------------------------------------
 export const passwordResetRequests = sqliteTable(
   'password_reset_requests',
@@ -223,7 +229,7 @@ export const creditCards = sqliteTable(
 );
 
 // ---------------------------------------------------------------------------
-// invoices (faturas)
+// invoices
 // ---------------------------------------------------------------------------
 export const invoices = sqliteTable(
   'invoices',
@@ -241,10 +247,10 @@ export const invoices = sqliteTable(
       onDelete: 'set null',
       onUpdate: 'cascade',
     }),
-    paymentTransactionId: text('payment_transaction_id').references((): AnySQLiteColumn => transactions.id, {
-      onDelete: 'restrict',
-      onUpdate: 'cascade',
-    }),
+    paymentTransactionId: text('payment_transaction_id').references(
+      (): AnySQLiteColumn => transactions.id,
+      { onDelete: 'restrict', onUpdate: 'cascade' },
+    ),
     createdAt: createdAt(),
   },
   (t) => [
@@ -264,7 +270,7 @@ export const invoices = sqliteTable(
 );
 
 // ---------------------------------------------------------------------------
-// recurring_transactions (contas fixas / recorrentes mensais)
+// recurring_transactions
 // ---------------------------------------------------------------------------
 export const recurringTransactions = sqliteTable(
   'recurring_transactions',
@@ -459,6 +465,7 @@ export const recurringTransactionsRelations = relations(recurringTransactions, (
 // ---------------------------------------------------------------------------
 // tipos inferidos
 // ---------------------------------------------------------------------------
+export type Setting = typeof settings.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Session = typeof sessions.$inferSelect;

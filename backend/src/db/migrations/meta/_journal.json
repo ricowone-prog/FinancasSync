@@ -71,6 +71,13 @@
       "when": 1798643158456,
       "tag": "0009_cloudy_nightshade",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798653469927,
+      "tag": "0010_rare_vance_astro",
+      "breakpoints": true
     }
   ]
 }

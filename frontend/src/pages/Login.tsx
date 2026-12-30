@@ -5,10 +5,16 @@ import {
   loginWithCode,
   type SessionUser,
 } from '../services/auth';
+import type { PublicSettings } from '../services/settings';
 
 type Mode = 'password' | 'code' | 'forgot';
 
-export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
+interface LoginProps {
+  onLogin: (user: SessionUser) => void;
+  branding: PublicSettings;
+}
+
+export function Login({ onLogin, branding }: LoginProps) {
   const [mode, setMode] = useState<Mode>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -87,7 +93,13 @@ export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
               : handleForgotSubmit
         }
       >
-        <h1>FinançasSync</h1>
+        <div className="login-brand">
+          {branding.appLogo ? (
+            <img className="login-logo" src={branding.appLogo} alt={branding.appName} />
+          ) : null}
+          <h1>{branding.appName}</h1>
+        </div>
+
         <p className="login-sub">
           {mode === 'forgot'
             ? 'Informe seu e-mail para solicitar a redefinição'

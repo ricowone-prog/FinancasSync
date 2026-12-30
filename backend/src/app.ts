@@ -18,6 +18,8 @@ import { categoriesRoutes } from './modules/categories/routes.js';
 import { dashboardRoutes } from './modules/dashboard/routes.js';
 import { invoicesRoutes } from './modules/invoices/routes.js';
 import { recurringRoutes } from './modules/recurring/routes.js';
+import { settingsAdminRoutes } from './modules/settings/routes.admin.js';
+import { settingsPublicRoutes } from './modules/settings/routes.public.js';
 import { systemRoutes } from './modules/system/routes.js';
 import { transactionsRoutes } from './modules/transactions/routes.js';
 import { usersRoutes } from './modules/users/routes.js';
@@ -59,7 +61,11 @@ export function buildApp(options: BuildAppOptions = {}) {
 
   app.get('/health', async () => ({ status: 'ok' }));
 
+  // Gerenciamento público de roteamento.
   app.register(authRoutes, { prefix: '/auth', db });
+
+  // Branding (nome, logo, favicon) — precisa ser público: a tela de login usa.
+  app.register(settingsPublicRoutes, { prefix: '/settings', db });
 
   // Tudo aqui exige sessão válida.
   app.register(async (instance) => {
@@ -80,6 +86,7 @@ export function buildApp(options: BuildAppOptions = {}) {
     instance.addHook('preHandler', createAuthHook(db, 'gestor'));
 
     await instance.register(usersRoutes, { prefix: '/admin', db });
+    await instance.register(settingsAdminRoutes, { prefix: '/admin/settings', db });
   });
 
   const resolvedStaticDir = options.staticDir ?? env.STATIC_DIR;

@@ -1,3 +1,4 @@
+import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { env } from '../../config/env.js';
 import type { DB } from '../../db/client.js';
@@ -13,23 +14,19 @@ import { createAuthService } from './service.js';
 const cookieSecure = () =>
   env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : env.NODE_ENV === 'production';
 
+function setSessionCookie(reply: FastifyReply, token: string, expiresAt: string) {
+  reply.setCookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: cookieSecure(),
+    sameSite: 'lax',
+    path: '/',
+    expires: new Date(expiresAt),
+  });
+}
+
 export const authRoutes: FastifyPluginAsyncZod<{ db: DB }> = async (app, { db }) => {
   const service = createAuthService(db);
   const requireAuth = createAuthHook(db);
-
-  const setSessionCookie = (
-    reply: Parameters<typeof app.get>[0] extends never ? never : any,
-    token: string,
-    expiresAt: string,
-  ) => {
-    reply.setCookie(SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: cookieSecure(),
-      sameSite: 'lax',
-      path: '/',
-      expires: new Date(expiresAt),
-    });
-  };
 
   app.post('/login', { schema: { body: loginSchema } }, async (request, reply) => {
     const { token, expiresAt, user } = service.login(request.body.email, request.body.password);

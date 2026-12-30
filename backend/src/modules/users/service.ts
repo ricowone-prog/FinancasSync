@@ -21,10 +21,10 @@ export interface CreateUserInput {
 }
 
 export interface UpdateUserInput {
-  name?: string;
-  role?: 'gestor' | 'usuario';
-  isActive?: boolean;
-  password?: string;
+  name?: string | undefined;
+  role?: 'gestor' | 'usuario' | undefined;
+  isActive?: boolean | undefined;
+  password?: string | undefined;
 }
 
 function generateTempPassword(): string {
@@ -186,7 +186,6 @@ export function createUsersService(db: DB) {
         })
         .run();
 
-      // O código em texto puro só é mostrado uma vez, aqui.
       return { code, expiresAt, user: { id: user.id, name: user.name, email: user.email } };
     },
 
