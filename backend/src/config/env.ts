@@ -13,10 +13,11 @@ const envSchema = z.object({
     .string()
     .default(DEFAULT_DATABASE_PATH)
     .transform((p) => (p === ':memory:' ? p : path.resolve(PROJECT_ROOT, p))),
+  SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(12),
+  COOKIE_SECURE: z.enum(['true', 'false']).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
 
 // Fail-fast: variáveis inválidas derrubam o processo na inicialização.
 export const env: Env = envSchema.parse(process.env);
-

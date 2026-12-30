@@ -23,6 +23,7 @@
     "db:check": "drizzle-kit check"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.6",
     "@fastify/cors": "^11.3.1",
     "@fastify/static": "^10.1.12",
     "@feriados/brasil": "file:../packages/feriados-brasil",

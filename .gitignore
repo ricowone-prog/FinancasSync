@@ -28,3 +28,4 @@ Thumbs.db
 # Testes e cobertura
 coverage/
 .vitest/
+backend/.env

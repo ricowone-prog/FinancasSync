@@ -38,6 +38,7 @@ export const ACCOUNT_TYPES = [
   'benefit',
   'other',
 ] as const;
+
 export const CATEGORY_KINDS = ['income', 'expense'] as const;
 export const TRANSACTION_TYPES = ['income', 'expense'] as const;
 export const RECURRING_TYPES = ['EXPENSE', 'INCOME', 'expense', 'income'] as const;
@@ -48,10 +49,56 @@ export const RECURRING_SCHEDULE_RULES = [
   'LAST_BUSINESS_DAY',
 ] as const;
 export const INVOICE_STATUSES = ['OPEN', 'CLOSED', 'PAID'] as const;
+export const USER_ROLES = ['gestor', 'usuario'] as const;
+
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 export type RecurringType = (typeof RECURRING_TYPES)[number];
 export type RecurringScheduleRule = (typeof RECURRING_SCHEDULE_RULES)[number];
+export type UserRole = (typeof USER_ROLES)[number];
+
+// ---------------------------------------------------------------------------
+// users
+// ---------------------------------------------------------------------------
+export const users = sqliteTable(
+  'users',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    email: text('email').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    role: text('role', { enum: USER_ROLES }).notNull().default('usuario'),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    mustChangePassword: integer('must_change_password', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('users_email_unique').on(t.email),
+    check('users_role_check', sql.raw(`"role" IN ('gestor', 'usuario')`)),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// sessions
+// ---------------------------------------------------------------------------
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('sessions_token_hash_unique').on(t.tokenHash),
+    index('sessions_user_idx').on(t.userId),
+  ],
+);
 
 // ---------------------------------------------------------------------------
 // accounts
@@ -233,7 +280,6 @@ export const transactions = sqliteTable(
     amountCents: integer('amount_cents').notNull(),
     type: text('type', { enum: TRANSACTION_TYPES }).notNull(),
     date: text('date').notNull(), // 'YYYY-MM-DD'
-
     // Conta com histórico não pode ser apagada (arquive-a). Evita perda silenciosa de dados.
     accountId: text('account_id').references(() => accounts.id, {
       onDelete: 'restrict',
@@ -251,14 +297,16 @@ export const transactions = sqliteTable(
       onDelete: 'set null',
       onUpdate: 'cascade',
     }),
-
+    // Quem lançou. Dado é compartilhado; o campo serve para permissão e rastreio.
+    createdBy: text('created_by').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
     isPaid: integer('is_paid', { mode: 'boolean' }).notNull().default(false),
-
     // Parcelamento: todas as parcelas de uma compra compartilham o mesmo group_id.
     installmentGroupId: text('installment_group_id'),
     installmentNumber: integer('installment_number'),
     installmentTotal: integer('installment_total'),
-
     createdAt: createdAt(),
   },
   (t) => [
@@ -268,6 +316,7 @@ export const transactions = sqliteTable(
     index('transactions_category_idx').on(t.categoryId),
     index('transactions_installment_group_idx').on(t.installmentGroupId),
     index('transactions_recurring_idx').on(t.recurringId),
+    index('transactions_created_by_idx').on(t.createdBy),
     check('transactions_amount_positive_check', sql`${t.amountCents} > 0`),
     check('transactions_type_check', sql.raw(`"type" IN ('income', 'expense')`)),
     check('transactions_date_format_check', sql.raw(`"date" GLOB ${DATE_GLOB}`)),
@@ -287,6 +336,15 @@ export const transactions = sqliteTable(
 // ---------------------------------------------------------------------------
 // relations
 // ---------------------------------------------------------------------------
+export const usersRelations = relations(users, ({ many }) => ({
+  sessions: many(sessions),
+  transactions: many(transactions),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  user: one(users, { fields: [sessions.userId], references: [users.id] }),
+}));
+
 export const accountsRelations = relations(accounts, ({ many }) => ({
   transactions: many(transactions),
   creditCards: many(creditCards),
@@ -331,6 +389,7 @@ export const transactionsRelations = relations(transactions, ({ one }) => ({
     fields: [transactions.recurringId],
     references: [recurringTransactions.id],
   }),
+  createdByUser: one(users, { fields: [transactions.createdBy], references: [users.id] }),
 }));
 
 export const recurringTransactionsRelations = relations(recurringTransactions, ({ one, many }) => ({
@@ -348,6 +407,10 @@ export const recurringTransactionsRelations = relations(recurringTransactions, (
 // ---------------------------------------------------------------------------
 // tipos inferidos
 // ---------------------------------------------------------------------------
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
+export type Session = typeof sessions.$inferSelect;
+export type NewSession = typeof sessions.$inferInsert;
 export type Account = typeof accounts.$inferSelect;
 export type NewAccount = typeof accounts.$inferInsert;
 export type Category = typeof categories.$inferSelect;

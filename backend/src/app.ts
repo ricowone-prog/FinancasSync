@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
@@ -11,6 +12,7 @@ import {
 import { env } from './config/env.js';
 import { db as defaultDb, type DB } from './db/client.js';
 import { accountsRoutes } from './modules/accounts/routes.js';
+import { authRoutes } from './modules/auth/routes.js';
 import { cardsRoutes } from './modules/cards/routes.js';
 import { categoriesRoutes } from './modules/categories/routes.js';
 import { dashboardRoutes } from './modules/dashboard/routes.js';
@@ -18,6 +20,8 @@ import { invoicesRoutes } from './modules/invoices/routes.js';
 import { recurringRoutes } from './modules/recurring/routes.js';
 import { systemRoutes } from './modules/system/routes.js';
 import { transactionsRoutes } from './modules/transactions/routes.js';
+import { usersRoutes } from './modules/users/routes.js';
+import { createAuthHook } from './shared/auth.js';
 import { errorHandler, notFoundHandler } from './shared/error-handler.js';
 
 export interface BuildAppOptions {
@@ -47,19 +51,38 @@ export function buildApp(options: BuildAppOptions = {}) {
 
   app.register(cors, {
     origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
+  app.register(cookie);
+
+  // Rota pública de saúde.
   app.get('/health', async () => ({ status: 'ok' }));
 
-  app.register(accountsRoutes, { prefix: '/accounts', db });
-  app.register(categoriesRoutes, { prefix: '/categories', db });
-  app.register(cardsRoutes, { prefix: '/cards', db });
-  app.register(invoicesRoutes, { prefix: '/invoices', db });
-  app.register(transactionsRoutes, { prefix: '/transactions', db });
-  app.register(recurringRoutes, { prefix: '/recurring', db });
-  app.register(dashboardRoutes, { prefix: '/dashboard', db });
-  app.register(systemRoutes, { prefix: '/system', db });
+  // Autenticação: /auth/login é público; as demais rotas do módulo se protegem internamente.
+  app.register(authRoutes, { prefix: '/auth', db });
+
+  // Tudo aqui exige sessão válida.
+  app.register(async (instance) => {
+    instance.addHook('preHandler', createAuthHook(db));
+
+    await instance.register(accountsRoutes, { prefix: '/accounts', db });
+    await instance.register(categoriesRoutes, { prefix: '/categories', db });
+    await instance.register(cardsRoutes, { prefix: '/cards', db });
+    await instance.register(invoicesRoutes, { prefix: '/invoices', db });
+    await instance.register(transactionsRoutes, { prefix: '/transactions', db });
+    await instance.register(recurringRoutes, { prefix: '/recurring', db });
+    await instance.register(dashboardRoutes, { prefix: '/dashboard', db });
+    await instance.register(systemRoutes, { prefix: '/system', db });
+  });
+
+  // Administração: somente gestor.
+  app.register(async (instance) => {
+    instance.addHook('preHandler', createAuthHook(db, 'gestor'));
+
+    await instance.register(usersRoutes, { prefix: '/admin/users', db });
+  });
 
   const resolvedStaticDir = options.staticDir ?? env.STATIC_DIR;
   const hasStaticDir =
