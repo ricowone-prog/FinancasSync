@@ -1,5 +1,5 @@
-New-File 'frontend\src\App.tsx' @'
 import { useEffect, useState } from 'react';
+import { AdminUsers } from './pages/AdminUsers';
 import { Dashboard } from './pages/Dashboard';
 import { Login } from './pages/Login';
 import { getMe, logout, type SessionUser } from './services/auth';
@@ -7,6 +7,7 @@ import { getMe, logout, type SessionUser } from './services/auth';
 export function App() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showAdmin, setShowAdmin] = useState(false);
 
   useEffect(() => {
     getMe()
@@ -20,6 +21,13 @@ export function App() {
   return (
     <>
       <Dashboard />
+
+      {user.role === 'gestor' && (
+        <button className="logout-fab admin-fab" onClick={() => setShowAdmin(true)}>
+          Admin
+        </button>
+      )}
+
       <button
         className="logout-fab"
         onClick={() => {
@@ -28,9 +36,10 @@ export function App() {
       >
         Sair — {user.name}
       </button>
+
+      {showAdmin && <AdminUsers onClose={() => setShowAdmin(false)} />}
     </>
   );
 }
 
 export default App;
-'@

@@ -1,4 +1,3 @@
-New-File 'frontend\src\services\auth.ts' @'
 import { api } from './api';
 
 export type UserRole = 'gestor' | 'usuario';
@@ -16,6 +15,15 @@ export async function login(email: string, password: string): Promise<SessionUse
   return data.data;
 }
 
+export async function loginWithCode(code: string): Promise<SessionUser> {
+  const { data } = await api.post('/auth/login-code', { code });
+  return data.data;
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  await api.post('/auth/forgot-password', { email });
+}
+
 export async function logout(): Promise<void> {
   await api.post('/auth/logout');
 }
@@ -28,4 +36,3 @@ export async function getMe(): Promise<SessionUser | null> {
     return null;
   }
 }
-'@

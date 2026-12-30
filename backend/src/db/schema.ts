@@ -50,12 +50,14 @@ export const RECURRING_SCHEDULE_RULES = [
 ] as const;
 export const INVOICE_STATUSES = ['OPEN', 'CLOSED', 'PAID'] as const;
 export const USER_ROLES = ['gestor', 'usuario'] as const;
+export const RESET_REQUEST_STATUSES = ['PENDING', 'RESOLVED'] as const;
 
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 export type RecurringType = (typeof RECURRING_TYPES)[number];
 export type RecurringScheduleRule = (typeof RECURRING_SCHEDULE_RULES)[number];
 export type UserRole = (typeof USER_ROLES)[number];
+export type ResetRequestStatus = (typeof RESET_REQUEST_STATUSES)[number];
 
 // ---------------------------------------------------------------------------
 // users
@@ -97,6 +99,56 @@ export const sessions = sqliteTable(
   (t) => [
     uniqueIndex('sessions_token_hash_unique').on(t.tokenHash),
     index('sessions_user_idx').on(t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// access_codes (código temporário de acesso — uso único)
+// ---------------------------------------------------------------------------
+export const accessCodes = sqliteTable(
+  'access_codes',
+  {
+    id: id(),
+    codeHash: text('code_hash').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    expiresAt: text('expires_at').notNull(),
+    usedAt: text('used_at'),
+    createdBy: text('created_by').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('access_codes_code_hash_unique').on(t.codeHash),
+    index('access_codes_user_idx').on(t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// password_reset_requests (pedidos de "esqueci minha senha")
+// ---------------------------------------------------------------------------
+export const passwordResetRequests = sqliteTable(
+  'password_reset_requests',
+  {
+    id: id(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    status: text('status', { enum: RESET_REQUEST_STATUSES }).notNull().default('PENDING'),
+    resolvedAt: text('resolved_at'),
+    resolvedBy: text('resolved_by').references(() => users.id, {
+      onDelete: 'set null',
+      onUpdate: 'cascade',
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('password_reset_requests_user_idx').on(t.userId),
+    index('password_reset_requests_status_idx').on(t.status),
+    check('password_reset_requests_status_check', sql.raw(`"status" IN ('PENDING', 'RESOLVED')`)),
   ],
 );
 
@@ -154,7 +206,6 @@ export const creditCards = sqliteTable(
     limitCents: integer('limit_cents').notNull(),
     closingDay: integer('closing_day').notNull(),
     dueDay: integer('due_day').notNull(),
-    // Conta padrão de onde a fatura é paga. Se a conta for removida, o cartão permanece.
     paymentAccountId: text('payment_account_id').references(() => accounts.id, {
       onDelete: 'set null',
       onUpdate: 'cascade',
@@ -178,20 +229,18 @@ export const invoices = sqliteTable(
   'invoices',
   {
     id: id(),
-    // Fatura não existe sem cartão: remover o cartão remove suas faturas (e, em cascata, as compras).
     cardId: text('card_id')
       .notNull()
       .references(() => creditCards.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
-    month: text('month').notNull(), // 'YYYY-MM' (competência)
-    closingDate: text('closing_date').notNull(), // 'YYYY-MM-DD'
-    dueDate: text('due_date').notNull(), // 'YYYY-MM-DD'
+    month: text('month').notNull(),
+    closingDate: text('closing_date').notNull(),
+    dueDate: text('due_date').notNull(),
     status: text('status', { enum: INVOICE_STATUSES }).notNull().default('OPEN'),
-    paidAt: text('paid_at'), // 'YYYY-MM-DD'
+    paidAt: text('paid_at'),
     paidFromAccountId: text('paid_from_account_id').references(() => accounts.id, {
       onDelete: 'set null',
       onUpdate: 'cascade',
     }),
-    // Débito gerado na conta ao pagar a fatura. RESTRICT: não se apaga o débito de uma fatura paga.
     paymentTransactionId: text('payment_transaction_id').references((): AnySQLiteColumn => transactions.id, {
       onDelete: 'restrict',
       onUpdate: 'cascade',
@@ -269,9 +318,6 @@ export const recurringTransactions = sqliteTable(
 // ---------------------------------------------------------------------------
 // transactions
 // ---------------------------------------------------------------------------
-// Uma transação pertence a EXATAMENTE um destino:
-//   - account_id  → conta à vista/boleto (usa is_paid)
-//   - invoice_id  → compra no cartão (vinculada à fatura da competência)
 export const transactions = sqliteTable(
   'transactions',
   {
@@ -279,8 +325,7 @@ export const transactions = sqliteTable(
     description: text('description').notNull(),
     amountCents: integer('amount_cents').notNull(),
     type: text('type', { enum: TRANSACTION_TYPES }).notNull(),
-    date: text('date').notNull(), // 'YYYY-MM-DD'
-    // Conta com histórico não pode ser apagada (arquive-a). Evita perda silenciosa de dados.
+    date: text('date').notNull(),
     accountId: text('account_id').references(() => accounts.id, {
       onDelete: 'restrict',
       onUpdate: 'cascade',
@@ -297,13 +342,11 @@ export const transactions = sqliteTable(
       onDelete: 'set null',
       onUpdate: 'cascade',
     }),
-    // Quem lançou. Dado é compartilhado; o campo serve para permissão e rastreio.
     createdBy: text('created_by').references(() => users.id, {
       onDelete: 'set null',
       onUpdate: 'cascade',
     }),
     isPaid: integer('is_paid', { mode: 'boolean' }).notNull().default(false),
-    // Parcelamento: todas as parcelas de uma compra compartilham o mesmo group_id.
     installmentGroupId: text('installment_group_id'),
     installmentNumber: integer('installment_number'),
     installmentTotal: integer('installment_total'),
@@ -339,10 +382,19 @@ export const transactions = sqliteTable(
 export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   transactions: many(transactions),
+  accessCodes: many(accessCodes),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
   user: one(users, { fields: [sessions.userId], references: [users.id] }),
+}));
+
+export const accessCodesRelations = relations(accessCodes, ({ one }) => ({
+  user: one(users, { fields: [accessCodes.userId], references: [users.id] }),
+}));
+
+export const passwordResetRequestsRelations = relations(passwordResetRequests, ({ one }) => ({
+  user: one(users, { fields: [passwordResetRequests.userId], references: [users.id] }),
 }));
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
@@ -411,6 +463,10 @@ export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
 export type NewSession = typeof sessions.$inferInsert;
+export type AccessCode = typeof accessCodes.$inferSelect;
+export type NewAccessCode = typeof accessCodes.$inferInsert;
+export type PasswordResetRequest = typeof passwordResetRequests.$inferSelect;
+export type NewPasswordResetRequest = typeof passwordResetRequests.$inferInsert;
 export type Account = typeof accounts.$inferSelect;
 export type NewAccount = typeof accounts.$inferInsert;
 export type Category = typeof categories.$inferSelect;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nameSchema } from '../../shared/validation.js';
+import { idSchema, nameSchema } from '../../shared/validation.js';
 import { emailSchema } from '../auth/schemas.js';
 
 export const createUserSchema = z.strictObject({
@@ -13,4 +13,9 @@ export const updateUserSchema = z.strictObject({
   role: z.enum(['gestor', 'usuario']).optional(),
   isActive: z.boolean().optional(),
   password: z.string().min(8).max(200).optional(),
+});
+
+export const createAccessCodeSchema = z.strictObject({
+  userId: idSchema,
+  hours: z.number().int().min(1).max(720).default(24),
 });

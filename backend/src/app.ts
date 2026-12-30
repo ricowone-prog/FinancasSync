@@ -36,7 +36,7 @@ const allowedOrigins = new Set(
 );
 
 function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return true; // chamadas diretas (curl, testes, same-origin)
+  if (!origin) return true;
   if (allowedOrigins.has('*') || allowedOrigins.has(origin)) return true;
   return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 }
@@ -57,10 +57,8 @@ export function buildApp(options: BuildAppOptions = {}) {
 
   app.register(cookie);
 
-  // Rota pública de saúde.
   app.get('/health', async () => ({ status: 'ok' }));
 
-  // Autenticação: /auth/login é público; as demais rotas do módulo se protegem internamente.
   app.register(authRoutes, { prefix: '/auth', db });
 
   // Tudo aqui exige sessão válida.
@@ -81,7 +79,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   app.register(async (instance) => {
     instance.addHook('preHandler', createAuthHook(db, 'gestor'));
 
-    await instance.register(usersRoutes, { prefix: '/admin/users', db });
+    await instance.register(usersRoutes, { prefix: '/admin', db });
   });
 
   const resolvedStaticDir = options.staticDir ?? env.STATIC_DIR;

@@ -25,3 +25,18 @@ export function hashToken(token: string): string {
 export function newSessionToken(): string {
   return randomBytes(48).toString('hex');
 }
+
+// Alfabeto sem caracteres ambíguos (sem I, O, 0, 1).
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Código de acesso temporário no formato XXXX-XXXX. */
+export function generateAccessCode(): string {
+  const bytes = randomBytes(8);
+  const chars = Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]);
+  return `${chars.slice(0, 4).join('')}-${chars.slice(4).join('')}`;
+}
+
+/** Normaliza o código digitado: maiúsculas, sem hífens/espaços. */
+export function normalizeAccessCode(code: string): string {
+  return code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}

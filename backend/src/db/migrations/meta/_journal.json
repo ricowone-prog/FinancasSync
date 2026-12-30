@@ -64,6 +64,13 @@
       "when": 1798639776679,
       "tag": "0008_harsh_scorpion",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798643158456,
+      "tag": "0009_cloudy_nightshade",
+      "breakpoints": true
     }
   ]
 }

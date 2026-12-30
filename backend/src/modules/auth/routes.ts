@@ -2,7 +2,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { env } from '../../config/env.js';
 import type { DB } from '../../db/client.js';
 import { SESSION_COOKIE, createAuthHook } from '../../shared/auth.js';
-import { changePasswordSchema, loginSchema } from './schemas.js';
+import {
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  loginWithCodeSchema,
+} from './schemas.js';
 import { createAuthService } from './service.js';
 
 const cookieSecure = () =>
@@ -12,9 +17,11 @@ export const authRoutes: FastifyPluginAsyncZod<{ db: DB }> = async (app, { db })
   const service = createAuthService(db);
   const requireAuth = createAuthHook(db);
 
-  app.post('/login', { schema: { body: loginSchema } }, async (request, reply) => {
-    const { token, expiresAt, user } = service.login(request.body.email, request.body.password);
-
+  const setSessionCookie = (
+    reply: Parameters<typeof app.get>[0] extends never ? never : any,
+    token: string,
+    expiresAt: string,
+  ) => {
     reply.setCookie(SESSION_COOKIE, token, {
       httpOnly: true,
       secure: cookieSecure(),
@@ -22,9 +29,25 @@ export const authRoutes: FastifyPluginAsyncZod<{ db: DB }> = async (app, { db })
       path: '/',
       expires: new Date(expiresAt),
     });
+  };
 
+  app.post('/login', { schema: { body: loginSchema } }, async (request, reply) => {
+    const { token, expiresAt, user } = service.login(request.body.email, request.body.password);
+    setSessionCookie(reply, token, expiresAt);
     return { data: user };
   });
+
+  app.post('/login-code', { schema: { body: loginWithCodeSchema } }, async (request, reply) => {
+    const { token, expiresAt, user } = service.loginWithCode(request.body.code);
+    setSessionCookie(reply, token, expiresAt);
+    return { data: user };
+  });
+
+  app.post(
+    '/forgot-password',
+    { schema: { body: forgotPasswordSchema } },
+    async (request) => ({ data: service.requestPasswordReset(request.body.email) }),
+  );
 
   app.post('/logout', async (request, reply) => {
     const token = request.cookies?.[SESSION_COOKIE];
